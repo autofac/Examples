@@ -16,6 +16,7 @@
     <Project Path="src/MiddlewarePipelineExample/MiddlewarePipelineExample.csproj" />
     <Project Path="src/MultitenantExample.ConsoleApplication/MultitenantExample.ConsoleApplication.csproj" />
     <Project Path="src/PoolingExample/PoolingExample.csproj" />
+    <Project Path="src/ServiceFabricExample/ServiceFabricExample.csproj" />
   </Folder>
   <Folder Name="/NET Framework/">
     <Project Path="src/MultitenantExample.MvcApplication/MultitenantExample.MvcApplication.csproj" />

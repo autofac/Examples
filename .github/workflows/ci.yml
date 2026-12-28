@@ -105,3 +105,141 @@ jobs:
           dotnet-version: 10.0.x
       - name: Build
         run: dotnet build Examples.slnx --configuration Release
+
+  # Compiling the Service Fabric example proves nothing about its manifests or
+  # its wiring, so deploy it to a one-node cluster and call it. Service Fabric
+  # runs .NET 10 only on Windows until the Linux runtime reaches version 12.
+  service-fabric:
+    needs: gate
+    if: ${{ needs.gate.outputs.should-build == 'true' }}
+    runs-on: windows-2025
+    permissions:
+      contents: read
+    # The runner image ships an older Service Fabric than the example's
+    # packages pair with, so install the matching runtime and SDK.
+    env:
+      SF_DOWNLOAD_BASE: https://download.microsoft.com/download/b/8/a/b8a2fb98-0ec1-41e5-be98-9d8b5abf7856
+      SF_RUNTIME: MicrosoftServiceFabric.11.8.121.1.exe
+      SF_RUNTIME_SHA256: 0934E411EA53FD6D1F7F244AF72A8CB7A2E9C7360793C1E535576DE5347C5F5C
+      SF_SDK: MicrosoftServiceFabricSDK.8.8.121.msi
+      SF_SDK_SHA256: BD4570D6EE25AB99D111C5E83118CF1241A1360D410B3172E9470F05F8A0F598
+      # sfctl warns about deprecated setuptools APIs on every call.
+      PYTHONWARNINGS: ignore
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      # sfctl pins dependencies that lag new Python releases.
+      - name: Setup Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      # The runtime installer starts Windows PowerShell, which cannot load its
+      # own modules from the module path PowerShell 7 hands down.
+      - name: Install Service Fabric
+        shell: powershell
+        run: |
+          $ProgressPreference = 'SilentlyContinue'
+          foreach ($installer in @(
+              @{ File = $env:SF_RUNTIME; Hash = $env:SF_RUNTIME_SHA256 },
+              @{ File = $env:SF_SDK; Hash = $env:SF_SDK_SHA256 })) {
+              $path = Join-Path -Path $env:RUNNER_TEMP -ChildPath $installer.File
+              Invoke-WebRequest -Uri "$env:SF_DOWNLOAD_BASE/$($installer.File)" -OutFile $path
+              if ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -ne $installer.Hash) {
+                  throw "Checksum mismatch for $($installer.File)."
+              }
+          }
+          & (Join-Path -Path $env:RUNNER_TEMP -ChildPath $env:SF_RUNTIME) /accepteula /quiet /force
+          if ($LASTEXITCODE -ne 0) {
+              Get-ChildItem -Path $env:TEMP, $env:RUNNER_TEMP -Filter '*Fabric*.log' -Recurse -ErrorAction SilentlyContinue |
+                  ForEach-Object -Process { Write-Output "==== $($_.FullName)"; Get-Content -LiteralPath $_.FullName -Tail 60 }
+              throw "Runtime install failed with exit code $LASTEXITCODE."
+          }
+          $sdk = Start-Process -FilePath msiexec.exe -ArgumentList '/i', (Join-Path -Path $env:RUNNER_TEMP -ChildPath $env:SF_SDK), '/qn', '/norestart' -Wait -PassThru
+          if ($sdk.ExitCode -ne 0) { throw "SDK install failed with exit code $($sdk.ExitCode)." }
+      # The runner's MySQL bin folder is on the PATH, and its libprotobuf.dll
+      # loads in place of Service Fabric's, so the host dies before it starts.
+      # Azure/service-fabric-rs removes the folder for the same reason.
+      - name: Remove the conflicting MySQL DLLs
+        shell: pwsh
+        run: |
+          Get-Command -Name libprotobuf.dll -All -ErrorAction SilentlyContinue |
+              Select-Object -ExpandProperty Source -Unique |
+              Where-Object -FilterScript { $_ -match '\\MySQL\\[^\\]+\\bin\\libprotobuf\.dll$' } |
+              ForEach-Object -Process { Remove-Item -LiteralPath (Split-Path -Path $_ -Parent) -Recurse -Force }
+      # The cluster setup scripts need the ServiceFabric module, which loads
+      # only in Windows PowerShell. The setup script reports success whether
+      # or not the host starts, so check it.
+      - name: Create a one-node cluster
+        shell: powershell
+        run: |
+          & "$env:ProgramFiles\Microsoft SDKs\Service Fabric\ClusterSetup\DevClusterSetup.ps1" -CreateOneNodeCluster
+          if ((Get-Service -Name FabricHostSvc).Status -ne 'Running') {
+              Get-WinEvent -LogName 'Microsoft-ServiceFabric/Admin' -MaxEvents 30 -ErrorAction SilentlyContinue |
+                  Format-List -Property TimeCreated, LevelDisplayName, Message
+              Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-20) } -ErrorAction SilentlyContinue |
+                  Format-List -Property TimeCreated, Message
+              throw 'FabricHostSvc did not start.'
+          }
+      - name: Package the example
+        run: dotnet publish src/ServiceFabricExample
+      # sfctl still imports pkg_resources, which setuptools 81 removed.
+      - name: Install sfctl
+        run: python -m pip install sfctl "setuptools<81"
+      - name: Deploy the example
+        shell: pwsh
+        run: |
+          $deadline = (Get-Date).AddMinutes(10)
+          while ($true) {
+              sfctl cluster select --endpoint http://localhost:19080
+              if ($LASTEXITCODE -eq 0) {
+                  $health = sfctl cluster health | ConvertFrom-Json
+                  Write-Output "Cluster health: $($health.aggregatedHealthState)"
+                  # A one-node development cluster normally reports Warning.
+                  if ($LASTEXITCODE -eq 0 -and $health.aggregatedHealthState -in 'Ok', 'Warning') { break }
+              }
+              if ((Get-Date) -gt $deadline) { throw 'The cluster did not become healthy.' }
+              Start-Sleep -Seconds 10
+          }
+
+          # A development cluster keeps its image store on a file share rather
+          # than in the native image store sfctl assumes by default.
+          [xml]$manifest = (sfctl cluster manifest | ConvertFrom-Json).manifest
+          $imageStore = $manifest.ClusterManifest.FabricSettings.Section |
+              Where-Object -Property Name -EQ -Value Management |
+              ForEach-Object -Process { $_.Parameter } |
+              Where-Object -Property Name -EQ -Value ImageStoreConnectionString |
+              Select-Object -ExpandProperty Value
+
+          sfctl application upload --path artifacts/ServiceFabricExample --imagestore-string $imageStore
+          if ($LASTEXITCODE -ne 0) { throw 'Upload failed.' }
+          sfctl application provision --application-type-build-path ServiceFabricExample
+          if ($LASTEXITCODE -ne 0) { throw 'Provision failed.' }
+          sfctl application create --app-name fabric:/ServiceFabricExample --app-type ServiceFabricExampleType --app-version 1.0.0 --parameters '{"ReplicaSetSize": "1"}'
+          if ($LASTEXITCODE -ne 0) { throw 'Create failed.' }
+      - name: Call the example
+        shell: pwsh
+        run: |
+          $deadline = (Get-Date).AddMinutes(5)
+          while ($true) {
+              try {
+                  $first = Invoke-RestMethod -Uri http://localhost:8080/visit/ci
+                  break
+              }
+              catch {
+                  if ((Get-Date) -gt $deadline) { throw }
+                  Start-Sleep -Seconds 5
+              }
+          }
+          $second = Invoke-RestMethod -Uri http://localhost:8080/visit/ci
+          $first, $second | ConvertTo-Json
+          if ($second.visits -ne $first.visits + 1 -or $second.totalVisits -ne $first.totalVisits + 1) {
+              throw 'The actor and the stateful service did not both count the second visit.'
+          }
+      - name: Show cluster health
+        if: failure()
+        continue-on-error: true
+        run: sfctl application health --application-id ServiceFabricExample
