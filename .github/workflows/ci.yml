@@ -135,9 +135,12 @@ jobs:
         uses: actions/setup-python@v6
         with:
           python-version: "3.12"
+      # The runtime installer starts Windows PowerShell, which cannot load its
+      # own modules from the module path PowerShell 7 hands down.
       - name: Install Service Fabric
-        shell: pwsh
+        shell: powershell
         run: |
+          $ProgressPreference = 'SilentlyContinue'
           foreach ($installer in @(
               @{ File = $env:SF_RUNTIME; Hash = $env:SF_RUNTIME_SHA256 },
               @{ File = $env:SF_SDK; Hash = $env:SF_SDK_SHA256 })) {
