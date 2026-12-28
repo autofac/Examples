@@ -11,7 +11,7 @@ var builder = new ContainerBuilder();
 // service and actor, and registers its ServiceContext there. Anything that
 // depends on the context has to live in that scope; SingleInstance would root
 // it in the container, where there is no ServiceContext to inject.
-builder.RegisterType<ServiceLocation>()
+builder.RegisterType<ServiceInfo>()
     .InstancePerMatchingLifetimeScope("ServiceFabric");
 
 // The configuration action runs as each service and actor scope is built, for

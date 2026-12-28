@@ -47,7 +47,7 @@ public class WebService(StatelessServiceContext context, ILifetimeScope scope) :
         return app;
     }
 
-    private async Task<object> VisitAsync(string name, ServiceLocation location)
+    private async Task<object> VisitAsync(string name, ServiceInfo serviceInfo)
     {
         var applicationName = Context.CodePackageActivationContext.ApplicationName;
 
@@ -62,7 +62,7 @@ public class WebService(StatelessServiceContext context, ILifetimeScope scope) :
             name,
             visits = visit.Count,
             totalVisits = total.Count,
-            web = location.ToString(),
+            web = serviceInfo.ToString(),
             counter = visit.ServedBy,
             totals = total.ServedBy,
         };

@@ -7,7 +7,7 @@ namespace ServiceFabricExample;
 /// <see cref="ServiceContext"/>, which only exists inside a service's own
 /// lifetime scope.
 /// </summary>
-public class ServiceLocation(ServiceContext context)
+public class ServiceInfo(ServiceContext context)
 {
     public override string ToString() => $"{context.ServiceName} on {context.NodeContext.NodeName}";
 }
