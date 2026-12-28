@@ -123,6 +123,8 @@ jobs:
       SF_RUNTIME_SHA256: 0934E411EA53FD6D1F7F244AF72A8CB7A2E9C7360793C1E535576DE5347C5F5C
       SF_SDK: MicrosoftServiceFabricSDK.8.8.121.msi
       SF_SDK_SHA256: BD4570D6EE25AB99D111C5E83118CF1241A1360D410B3172E9470F05F8A0F598
+      # sfctl warns about deprecated setuptools APIs on every call.
+      PYTHONWARNINGS: ignore
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -196,7 +198,9 @@ jobs:
               sfctl cluster select --endpoint http://localhost:19080
               if ($LASTEXITCODE -eq 0) {
                   $health = sfctl cluster health | ConvertFrom-Json
-                  if ($LASTEXITCODE -eq 0 -and $health.aggregatedHealthState -eq 'Ok') { break }
+                  Write-Output "Cluster health: $($health.aggregatedHealthState)"
+                  # A one-node development cluster normally reports Warning.
+                  if ($LASTEXITCODE -eq 0 -and $health.aggregatedHealthState -in 'Ok', 'Warning') { break }
               }
               if ((Get-Date) -gt $deadline) { throw 'The cluster did not become healthy.' }
               Start-Sleep -Seconds 10
