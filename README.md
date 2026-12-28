@@ -29,6 +29,7 @@ Each example has its own README with what it shows and how to run it.
 | [PoolingExample](src/PoolingExample/README.md) | Reusing expensive instances across scopes, with a reset-on-return policy | [`Autofac.Pooling`](https://github.com/autofac/Autofac.Pooling) |
 | [DotGraphExample](src/DotGraphExample/README.md) | Capturing a resolve operation as a Graphviz graph for troubleshooting | [`Autofac.Diagnostics.DotGraph`](https://github.com/autofac/Autofac.Diagnostics.DotGraph) |
 | [MiddlewarePipelineExample](src/MiddlewarePipelineExample/README.md) | Resolve middleware for auditing, timing, caching, ambient state, and scope guards | [`Autofac`](https://github.com/autofac/Autofac) |
+| [ServiceFabricExample](src/ServiceFabricExample/README.md) | Stateless, stateful, and actor services sharing a dependency on their `ServiceContext` | [`Autofac.ServiceFabric`](https://github.com/autofac/Autofac.ServiceFabric) |
 
 ### .NET Framework
 

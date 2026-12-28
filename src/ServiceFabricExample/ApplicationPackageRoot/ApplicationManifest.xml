@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ApplicationManifest ApplicationTypeName="ServiceFabricExampleType" ApplicationTypeVersion="1.0.0" xmlns="http://schemas.microsoft.com/2011/01/fabric" xmlns:xsd="http://www.w3.org/2001/XMLSchema" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <Parameters>
+    <!-- Set to 1 on a one-node development cluster. -->
+    <Parameter Name="ReplicaSetSize" DefaultValue="3" />
+  </Parameters>
+  <ServiceManifestImport>
+    <ServiceManifestRef ServiceManifestName="ServiceFabricExamplePkg" ServiceManifestVersion="1.0.0" />
+  </ServiceManifestImport>
+  <DefaultServices>
+    <Service Name="WebService">
+      <StatelessService ServiceTypeName="WebServiceType" InstanceCount="-1">
+        <SingletonPartition />
+      </StatelessService>
+    </Service>
+    <Service Name="TotalsService">
+      <StatefulService ServiceTypeName="TotalsServiceType" TargetReplicaSetSize="[ReplicaSetSize]" MinReplicaSetSize="[ReplicaSetSize]">
+        <SingletonPartition />
+      </StatefulService>
+    </Service>
+    <Service Name="CounterActorService" GeneratedIdRef="6172f905-e930-4cb9-a996-4428d232cce7|Persisted">
+      <StatefulService ServiceTypeName="CounterActorServiceType" TargetReplicaSetSize="[ReplicaSetSize]" MinReplicaSetSize="[ReplicaSetSize]">
+        <UniformInt64Partition PartitionCount="1" LowKey="-9223372036854775808" HighKey="9223372036854775807" />
+      </StatefulService>
+    </Service>
+  </DefaultServices>
+</ApplicationManifest>
