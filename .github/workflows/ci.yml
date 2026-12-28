@@ -160,11 +160,21 @@ jobs:
           $sdk = Start-Process -FilePath msiexec.exe -ArgumentList '/i', (Join-Path -Path $env:RUNNER_TEMP -ChildPath $env:SF_SDK), '/qn', '/norestart' -Wait -PassThru
           if ($sdk.ExitCode -ne 0) { throw "SDK install failed with exit code $($sdk.ExitCode)." }
       # The cluster setup scripts need the ServiceFabric module, which loads
-      # only in Windows PowerShell.
+      # only in Windows PowerShell. Docker on the runner keeps the Service
+      # Fabric host from starting, and the setup script reports success
+      # whether or not the host starts.
       - name: Create a one-node cluster
         shell: powershell
         run: |
+          Stop-Service -Name docker -ErrorAction SilentlyContinue
           & "$env:ProgramFiles\Microsoft SDKs\Service Fabric\ClusterSetup\DevClusterSetup.ps1" -CreateOneNodeCluster
+          if ((Get-Service -Name FabricHostSvc).Status -ne 'Running') {
+              Get-WinEvent -LogName 'Microsoft-ServiceFabric/Admin' -MaxEvents 30 -ErrorAction SilentlyContinue |
+                  Format-List -Property TimeCreated, LevelDisplayName, Message
+              Get-WinEvent -FilterHashtable @{ LogName = 'System'; ProviderName = 'Service Control Manager'; StartTime = (Get-Date).AddMinutes(-20) } -ErrorAction SilentlyContinue |
+                  Format-List -Property TimeCreated, Message
+              throw 'FabricHostSvc did not start.'
+          }
       - name: Package the example
         run: dotnet publish src/ServiceFabricExample
       # sfctl still imports pkg_resources, which setuptools 81 removed.
