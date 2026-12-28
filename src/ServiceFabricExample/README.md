@@ -7,6 +7,7 @@ Packages: [`Autofac.ServiceFabric`](https://github.com/autofac/Autofac.ServiceFa
 `dotnet publish src/ServiceFabricExample` builds the application package into `artifacts/ServiceFabricExample` on any OS. Running it needs a Windows Service Fabric cluster, such as the [local development cluster](https://learn.microsoft.com/azure/service-fabric/service-fabric-get-started), because Linux clusters run .NET 10 only from Service Fabric 12. Deploy it with [`sfctl`](https://learn.microsoft.com/azure/service-fabric/service-fabric-cli), passing the `ImageStoreConnectionString` from `sfctl cluster manifest` as the image store:
 
 ```powershell
+pip install sfctl "setuptools<81"
 sfctl cluster select --endpoint http://localhost:19080
 sfctl application upload --path artifacts/ServiceFabricExample --imagestore-string <image store>
 sfctl application provision --application-type-build-path ServiceFabricExample

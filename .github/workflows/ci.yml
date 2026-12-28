@@ -152,7 +152,6 @@ jobs:
                   throw "Checksum mismatch for $($installer.File)."
               }
           }
-          Write-Output "Preinstalled runtime: $(Get-ItemPropertyValue -Path 'HKLM:\SOFTWARE\Microsoft\Service Fabric' -Name FabricVersion -ErrorAction SilentlyContinue)"
           & (Join-Path -Path $env:RUNNER_TEMP -ChildPath $env:SF_RUNTIME) /accepteula /quiet /force
           if ($LASTEXITCODE -ne 0) {
               Get-ChildItem -Path $env:TEMP, $env:RUNNER_TEMP -Filter '*Fabric*.log' -Recurse -ErrorAction SilentlyContinue |
@@ -243,6 +242,4 @@ jobs:
       - name: Show cluster health
         if: failure()
         continue-on-error: true
-        run: |
-          sfctl application health --application-id ServiceFabricExample
-          Get-ChildItem -Path C:\SfDevCluster\Log\Traces -ErrorAction SilentlyContinue | Select-Object -Last 5
+        run: sfctl application health --application-id ServiceFabricExample
